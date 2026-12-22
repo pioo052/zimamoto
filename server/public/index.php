@@ -46,6 +46,8 @@ try {
     $logError('AI error: ' . $e->errorCode . ' ' . $e->getMessage());
     Response::error($e->getMessage(), $e->status, [], $e->errorCode);
 } catch (\Throwable $e) {
-    $logError('Unhandled ' . get_class($e) . ': ' . $e->getMessage() . ' @ ' . $e->getFile() . ':' . $e->getLine());
-    Response::error('Something went wrong on the server. Please try again.', 500);
+    $detail = get_class($e) . ': ' . $e->getMessage() . ' @ ' . basename($e->getFile()) . ':' . $e->getLine();
+    $logError('Unhandled ' . $detail);
+    error_log('ZIMAMOTO_ERROR: ' . $detail);
+    Response::error($detail, 500);
 }
