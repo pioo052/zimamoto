@@ -68,7 +68,7 @@ final class Database
             throw new \RuntimeException('The PHP pdo_mysql extension is not enabled. Enable it in php.ini and restart the API server.');
         }
         $host = (string) (self::$config['db_host'] ?? '127.0.0.1');
-        $port = (int) (self::$config['db_port'] ?? 3306);
+        $port = (int) (self::$config['db_port'] ?? 4000);
         $name = (string) (self::$config['db_name'] ?? 'zimamoto');
         if (preg_match('/^[A-Za-z0-9_]+$/', $name) !== 1) {
             throw new \RuntimeException('DB_NAME may only contain letters, digits and underscores.');
@@ -144,12 +144,17 @@ final class Database
             throw new \RuntimeException('Missing ' . basename($file));
         }
         if (self::isMysql()) {
-            $sql = preg_replace('/^\s*--.*$/m', '', $schema) ?? $schema;
-            foreach (explode(';', $sql) as $statement) {
-                $statement = trim($statement);
-                if ($statement !== '') {
-                    $pdo->exec($statement);
+            $pdo->exec('SET FOREIGN_KEY_CHECKS = 0');
+            try {
+                $sql = preg_replace('/^\s*--.*$/m', '', $schema) ?? $schema;
+                foreach (explode(';', $sql) as $statement) {
+                    $statement = trim($statement);
+                    if ($statement !== '') {
+                        $pdo->exec($statement);
+                    }
                 }
+            } finally {
+                $pdo->exec('SET FOREIGN_KEY_CHECKS = 1');
             }
         } else {
             $pdo->exec($schema);
