@@ -51,7 +51,6 @@ final class Database
             PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
             PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
             PDO::ATTR_EMULATE_PREPARES => false,
-                PDO::MYSQL_ATTR_SSL_CA => file_exists("/etc/ssl/certs/ca-certificates.crt") ? "/etc/ssl/certs/ca-certificates.crt" : null,
         ]);
         $pdo->exec('PRAGMA foreign_keys = ON');
         $pdo->exec('PRAGMA journal_mode = WAL');
@@ -74,18 +73,26 @@ final class Database
         if (preg_match('/^[A-Za-z0-9_]+$/', $name) !== 1) {
             throw new \RuntimeException('DB_NAME may only contain letters, digits and underscores.');
         }
+
+        $options = [
+            PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+            PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+            PDO::ATTR_EMULATE_PREPARES => false,
+        ];
+
+        $caPath = (string) (self::$config['db_ssl_ca'] ?? '/etc/ssl/certs/ca-certificates.crt');
+        if ($caPath !== '' && file_exists($caPath)) {
+            $options[PDO::MYSQL_ATTR_SSL_CA] = $caPath;
+        }
+
         $pdo = new PDO(
             "mysql:host={$host};port={$port};charset=utf8mb4",
             (string) (self::$config['db_user'] ?? 'root'),
             (string) (self::$config['db_password'] ?? ''),
-            [
-                PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
-                PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
-                PDO::ATTR_EMULATE_PREPARES => false,
-            ]
+            $options
         );
-        // Create the database on first start. If the database user cannot create
-        // databases, create it once in phpMyAdmin with the same name as DB_NAME.
+
+        // Create the database on first start.
         $pdo->exec("CREATE DATABASE IF NOT EXISTS `{$name}` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci");
         $pdo->exec("USE `{$name}`");
         self::$pdo = $pdo;
