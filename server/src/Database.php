@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Zimamoto;
 
 use PDO;
+use PDOStatement;
 
 /**
  * Database connection and lightweight schema migration.
@@ -77,7 +78,8 @@ final class Database
         $options = [
             PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
             PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
-            PDO::ATTR_EMULATE_PREPARES => True,
+            PDO::ATTR_EMULATE_PREPARES => true,
+            PDO::ATTR_STATEMENT_CLASS => [TiDBStatement::class],
         ];
 
         $caPath = (string) (self::$config['db_ssl_ca'] ?? '/etc/ssl/certs/ca-certificates.crt');
@@ -145,7 +147,6 @@ final class Database
         }
         if (self::isMysql()) {
             $sql = preg_replace('/^\s*--.*$/m', '', $schema) ?? $schema;
-            // Strip FOREIGN KEY clauses so TiDB Cloud Serverless creates all tables cleanly without Error 1215
             $sql = preg_replace('/,\s*(?:CONSTRAINT\s+`?\w+`?\s+)?FOREIGN\s+KEY\s*\([^)]+\)\s*REFERENCES\s+`?\w+`?\s*\([^)]+\)(?:\s+ON\s+(?:DELETE|UPDATE)\s+(?:CASCADE|SET\s+NULL|RESTRICT|NO\s+ACTION))*/i', '', $sql) ?? $sql;
             foreach (explode(';', $sql) as $statement) {
                 $statement = trim($statement);
@@ -187,5 +188,37 @@ final class Database
     public static function now(): string
     {
         return gmdate('Y-m-d H:i:s');
+    }
+}
+
+/**
+ * Automatically binds integer parameters (such as LIMIT and OFFSET) as PDO::PARAM_INT
+ * so TiDB/MySQL never receives quoted numbers like LIMIT '100' OFFSET '0'.
+ */
+final class TiDBStatement extends PDOStatement
+{
+    protected function __construct()
+    {
+    }
+
+    public function execute(?array $params = null): bool
+    {
+        if ($params !== null) {
+            $index = 1;
+            foreach ($params as $key => $val) {
+                $param = is_int($key) ? $index++ : $key;
+                if (is_int($val)) {
+                    $this->bindValue($param, $val, PDO::PARAM_INT);
+                } elseif (is_bool($val)) {
+                    $this->bindValue($param, $val, PDO::PARAM_BOOL);
+                } elseif ($val === null) {
+                    $this->bindValue($param, null, PDO::PARAM_NULL);
+                } else {
+                    $this->bindValue($param, (string) $val, PDO::PARAM_STR);
+                }
+            }
+            return parent::execute();
+        }
+        return parent::execute();
     }
 }
