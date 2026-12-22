@@ -1,9 +1,14 @@
 FROM php:8.2-cli
 
 RUN apt-get update && apt-get install -y \
-    curl libcurl4-openssl-dev libonig-dev libxml2-dev libzip-dev libsqlite3-dev unzip \
-    && curl -fsSL https://nodesource.com | bash - \
-    && apt-get install -y nodejs \
+    nodejs \
+    npm \
+    libcurl4-openssl-dev \
+    libonig-dev \
+    libxml2-dev \
+    libzip-dev \
+    libsqlite3-dev \
+    unzip \
     && docker-php-ext-install pdo pdo_mysql pdo_sqlite curl mbstring xml zip \
     && apt-get clean && rm -rf /var/lib/apt/lists/*
 
