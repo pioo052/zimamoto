@@ -88,19 +88,23 @@ final class Database
         }
 
         $pdo = new PDO(
-            "mysql:host={$host};port={$port};charset=utf8mb4",
+            "mysql:host={$host};port={$port};dbname={$name};charset=utf8mb4",
             (string) (self::$config['db_user'] ?? 'root'),
             (string) (self::$config['db_password'] ?? ''),
             $options
         );
 
         $pdo->exec("SET SESSION sql_mode=(SELECT REPLACE(@@sql_mode,'ONLY_FULL_GROUP_BY',''))");
-        $pdo->exec("CREATE DATABASE IF NOT EXISTS `{$name}` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci");
-        $pdo->exec("USE `{$name}`");
         self::$pdo = $pdo;
-        if (!self::hasTable('users') || !self::hasTable('rate_limits') || !self::hasColumn('exams', 'settings_json') || !self::hasColumn('attempt_answers', 'correct_answer')) {
-            self::migrate($pdo);
+
+        $bootFlag = sys_get_temp_dir() . '/zimamoto_schema_' . md5($host . $name) . '.ok';
+        if (!is_file($bootFlag)) {
+            if (!self::hasTable('users') || !self::hasTable('rate_limits') || !self::hasColumn('exams', 'settings_json') || !self::hasColumn('attempt_answers', 'correct_answer')) {
+                self::migrate($pdo);
+            }
+            @file_put_contents($bootFlag, '1');
         }
+
         return $pdo;
     }
 
