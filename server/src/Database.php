@@ -92,7 +92,6 @@ final class Database
             $options
         );
 
-        // Create the database on first start.
         $pdo->exec("CREATE DATABASE IF NOT EXISTS `{$name}` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci");
         $pdo->exec("USE `{$name}`");
         self::$pdo = $pdo;
@@ -144,17 +143,14 @@ final class Database
             throw new \RuntimeException('Missing ' . basename($file));
         }
         if (self::isMysql()) {
-            $pdo->exec('SET FOREIGN_KEY_CHECKS = 0');
-            try {
-                $sql = preg_replace('/^\s*--.*$/m', '', $schema) ?? $schema;
-                foreach (explode(';', $sql) as $statement) {
-                    $statement = trim($statement);
-                    if ($statement !== '') {
-                        $pdo->exec($statement);
-                    }
+            $sql = preg_replace('/^\s*--.*$/m', '', $schema) ?? $schema;
+            // Strip FOREIGN KEY clauses so TiDB Cloud Serverless creates all tables cleanly without Error 1215
+            $sql = preg_replace('/,\s*(?:CONSTRAINT\s+`?\w+`?\s+)?FOREIGN\s+KEY\s*\([^)]+\)\s*REFERENCES\s+`?\w+`?\s*\([^)]+\)(?:\s+ON\s+(?:DELETE|UPDATE)\s+(?:CASCADE|SET\s+NULL|RESTRICT|NO\s+ACTION))*/i', '', $sql) ?? $sql;
+            foreach (explode(';', $sql) as $statement) {
+                $statement = trim($statement);
+                if ($statement !== '') {
+                    $pdo->exec($statement);
                 }
-            } finally {
-                $pdo->exec('SET FOREIGN_KEY_CHECKS = 1');
             }
         } else {
             $pdo->exec($schema);
